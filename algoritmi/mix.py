@@ -1,6 +1,7 @@
 import cv2
 from matplotlib import pyplot as plt
 import numpy as np
+from matplotlib.widgets import Slider
 
 def remove_high_contrast_noise(img, kernel_size=25, 
                                y_start=800, threshold_start=1.0, 
@@ -75,30 +76,72 @@ def mix(img1, img2):
         # per visualizzazione: centro corrisponde all'ultima riga, che appare in basso
         polar_img1_flipped = cv2.flip(polar_img1, 0)
         polar_img2_flipped = cv2.flip(polar_img2, 0)
-        #pulisce solo fotografia
-        polar_img1_flipped=remove_high_contrast_noise(polar_img1_flipped)
-        #visualizzatemporaneo
-        _, ax = plt.subplots(2, 2)
-        ax[0, 0].imshow(polar_img1_flipped, cmap='gray')
-        ax[0, 1].imshow(polar_img2_flipped, cmap='gray')
+        
+        # pulisce solo fotografia
+        polar_img1_flipped = remove_high_contrast_noise(polar_img1_flipped)
 
-        # raggio approssimato del modello: raggio della circonferenza più grande lungo la quale
-        # ci sia ancora informazione visiva (anziché vuoto)
-
-        # valore arbitrario
+        # --- RICERCA CORRETTA DEI LIMITI DELL'OGGETTO ---
+        # Sommiamo l'intensità lungo le righe per trovare dove c'è segnale (> threshold)
+        row_sums = np.sum(polar_img2_flipped, axis=1)
         threshold = 64 
-        model_radius = polar_img2.shape[0] - 1
-        while (np.sum(polar_img2[model_radius]) < threshold) and (model_radius > 0):
-                model_radius -= 1
-        print(f"raggio di analisi: {model_radius} px")
-        # analizzare alcune o tutte le circonferenze tra il centro e il raggio del modello
 
-        # esempio: raggio // 2
-        ax[1, 0].plot(polar_img1_flipped[model_radius // 2])
-        ax[1, 1].plot(polar_img2_flipped[model_radius // 2])
+        # Trova tutti gli indici delle righe che superano la soglia
+        valid_rows = np.where(row_sums > threshold)[0]
+
+        if len(valid_rows) > 0:
+            r_min = valid_rows[0]   # Il primo punto in alto dove inizia l'oggetto
+            r_max = valid_rows[-1]  # L'ultimo punto in basso ("terra") prima del bordo
+        else:
+            r_min = 0
+            r_max = polar_img2_flipped.shape[0] - 1
+
+        print(f"Oggetto rilevato da raggio {r_min} a raggio {r_max}")
+
+        # Unica configurazione della figura con le immagini in alto e lo slider in basso
+        fig, ax = plt.subplots(2, 2, figsize=(10, 8))
+        plt.subplots_adjust(bottom=0.25)
+
+        ax[0, 0].imshow(polar_img1_flipped, cmap='gray')
+        ax[0, 0].set_title("Polar Img 1")
+        ax[0, 1].imshow(polar_img2_flipped, cmap='gray')
+        ax[0, 1].set_title("Polar Img 2")
+
+        # Partiamo da una posizione iniziale a metà tra inizio e fine oggetto
+        initial_r = (r_min + r_max) // 2
+
+        line1, = ax[1, 0].plot(polar_img1_flipped[initial_r], color='blue')
+        line2, = ax[1, 1].plot(polar_img2_flipped[initial_r], color='orange')
+
+        ax[1, 0].set_ylim(0, 255)
+        ax[1, 1].set_ylim(0, 255)
+        
+        ax[1, 0].set_title(f"Profilo a raggio: {initial_r}")
+        ax[1, 1].set_title(f"Profilo a raggio: {initial_r}")
+
+        # --- SLIDER CON LIMITI CORRETTI (da r_min a r_max) ---
+        ax_slider = plt.axes([0.25, 0.1, 0.5, 0.03])
+        radius_slider = Slider(
+            ax=ax_slider,
+            label='Raggio (r)',
+            valmin=r_min,        # Inizio dell'oggetto (salta il nero in alto)
+            valmax=r_max,        # Fine dell'oggetto ("terra")
+            valinit=initial_r,
+            valfmt='%d'
+        )
+
+        def update(val):
+            r = int(radius_slider.val)
+            line1.set_ydata(polar_img1_flipped[r])
+            line2.set_ydata(polar_img2_flipped[r])
+            ax[1, 0].set_title(f"Profilo a raggio: {r}")
+            ax[1, 1].set_title(f"Profilo a raggio: {r}")
+            fig.canvas.draw_idle()
+
+        radius_slider.on_changed(update)
         plt.show()
-                #TO DO:
-                #find traiettorie
-                #allinea al meglio due immagini
-                #correlazione
-        return 
+        
+        #TO DO:
+        #find traiettorie
+        #allinea al meglio due immagini
+        #correlazione
+        return
