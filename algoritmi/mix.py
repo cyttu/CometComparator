@@ -1,6 +1,7 @@
 import cv2
 from matplotlib import pyplot as plt
 import numpy as np
+from scipy.signal import find_peaks
 from matplotlib.widgets import Slider
 
 def remove_high_contrast_noise(img, kernel_size=25, 
@@ -52,6 +53,46 @@ def remove_high_contrast_noise(img, kernel_size=25,
     cleaned = img * (1.0 - effective_mask) + mean * effective_mask
     
     return np.clip(cleaned, 0, 255).astype(np.uint8)
+
+def paired_peaks(photo_profile, model_profile):
+    """
+    Trova picchi nel profilo di luminosità del modello (una riga dell'immagine in trasf. polare)
+    e tenta di trovare picchi corrispondenti (pos. orizzontale simile) nel profilo della fotografia.
+    Ritorna le posizioni dei picchi trovati in entrambi i profili.
+    
+    Un picco nella fotografia viene cercato solo se è presente uno corrispondente nel modello
+    perché il modello potrebbe non contenere la coda della cometa che deve quindi essere
+    ignorata nella fotografia
+    """
+
+    model_peaks, _ = find_peaks(model_profile,
+                             prominence=(np.max(model_profile) - np.min(model_profile)) // 4,
+                             )
+
+    # per ogni picco nel modello cerca un picco nella foto distante al massimo `find_dist`
+    find_dist = photo_profile.shape[0] // 20
+    photo_peaks = np.zeros_like(model_peaks)
+    for i, peak_pos in enumerate(model_peaks):
+        left = peak_pos - find_dist if peak_pos - find_dist > 0 else 0
+        right = peak_pos + find_dist if peak_pos + find_dist < photo_profile.shape[0] else photo_profile.shape[0]
+        search_window = photo_profile[left:right]
+        found, _ = find_peaks(search_window,
+                              #prominence=(np.max(search_window) - np.min(search_window)) // 4,
+                              )
+        
+        found += left # posizioni rispetto a search_window diventano rispetto a photo_profile
+        # trova il più vicino a peak_pos
+        min_dist = photo_profile.shape[0]
+        closest = left
+        for found_pos in found:
+            d = abs(found_pos - peak_pos)
+            if d < min_dist:
+                min_dist = d
+                closest = found_pos
+        
+        photo_peaks[i] = closest
+
+    return photo_peaks, model_peaks
 
 def mix(img1, img2):
         
@@ -112,6 +153,10 @@ def mix(img1, img2):
         line1, = ax[1, 0].plot(polar_img1_flipped[initial_r], color='blue')
         line2, = ax[1, 1].plot(polar_img2_flipped[initial_r], color='orange')
 
+        img1_peaks, img2_peaks = paired_peaks(polar_img1_flipped[initial_r], polar_img2_flipped[initial_r])
+        points1, = ax[1, 0].plot(img1_peaks, polar_img1_flipped[initial_r, img1_peaks], "o")
+        points2, = ax[1, 1].plot(img2_peaks, polar_img2_flipped[initial_r, img2_peaks], "o")
+
         ax[1, 0].set_ylim(0, 255)
         ax[1, 1].set_ylim(0, 255)
         
@@ -133,6 +178,12 @@ def mix(img1, img2):
             r = int(radius_slider.val)
             line1.set_ydata(polar_img1_flipped[r])
             line2.set_ydata(polar_img2_flipped[r])
+
+            img1_peaks, img2_peaks = paired_peaks(polar_img1_flipped[r], polar_img2_flipped[r])
+            points1.set_xdata(img1_peaks)
+            points1.set_ydata(polar_img1_flipped[r, img1_peaks])
+            points2.set_xdata(img2_peaks)
+            points2.set_ydata(polar_img2_flipped[r, img2_peaks])
             ax[1, 0].set_title(f"Profilo a raggio: {r}")
             ax[1, 1].set_title(f"Profilo a raggio: {r}")
             fig.canvas.draw_idle()
