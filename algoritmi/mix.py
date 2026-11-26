@@ -4,8 +4,8 @@ import numpy as np
 from matplotlib.widgets import Slider
 
 def remove_high_contrast_noise(img, kernel_size=25, 
-                               y_start=800, threshold_start=1.0, 
-                               y_end=900, threshold_end=20.0):
+                               y_start=0, threshold_start=1.0, 
+                               y_end=None, threshold_end=20.0):
     """
     Rimuove le tracce ad alto contrasto (stelle nel background) 
     con soglie fisse prima di y_start e dopo y_end,
