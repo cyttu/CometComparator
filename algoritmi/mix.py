@@ -70,6 +70,7 @@ def paired_peaks(photo_profile, model_profile):
         photo_peaks[i] = closest
 
     return photo_peaks, model_peaks
+
 def analyze_trajectories_and_correlation(img1, img2, r_min, r_max):
     """
     Traccia i picchi per ogni raggio, calcola la correlazione globale 
@@ -177,12 +178,24 @@ def mix(img1, img2):
     ax_img2.imshow(polar_img2_flipped, cmap='gray')
     ax_img2.set_title("Polar Img 2")
 
+    # Evidenziazione limiti sulle immagini polari
+    for ax in [ax_img1, ax_img2]:
+        ax.axhline(r_min, color='red', linestyle='--', linewidth=1.2, alpha=0.8, label=f'Limiti ({r_min}-{r_max})')
+        ax.axhline(r_max, color='red', linestyle='--', linewidth=1.2, alpha=0.8)
+        ax.legend(loc='upper right', fontsize=8)
+
     # 2. Pannello laterale a destra (colonna 2, righe 0 e 1) per il grafico della correlazione per raggio
     ax_sidebar = fig.add_subplot(gs[0:2, 2])
     radii = list(radius_corrs.keys())
     corrs = list(radius_corrs.values())
     ax_sidebar.plot(corrs, radii, color='purple', lw=1.5)
     ax_sidebar.axvline(0, color='gray', linestyle='--', alpha=0.5)
+    
+    # Evidenziazione limiti sul grafico laterale
+    ax_sidebar.axhline(r_min, color='red', linestyle='--', alpha=0.7, label=f'r_min: {r_min}')
+    ax_sidebar.axhline(r_max, color='red', linestyle='--', alpha=0.7, label=f'r_max: {r_max}')
+    ax_sidebar.legend(loc='lower left', fontsize=9)
+
     ax_sidebar.set_title("Correlazione per Raggio")
     ax_sidebar.set_xlabel("Coefficiente")
     ax_sidebar.set_ylabel("Raggio (r)")
